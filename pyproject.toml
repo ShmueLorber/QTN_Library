@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qtn-library"
+version = "0.1.0"
+description = "Layered-site-chain Hamiltonian / Lindblad steady-state engine, reused across autoencoder, classification, and clustering tasks."
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "scipy",
+    "matplotlib",
+]
+
+[tool.setuptools]
+packages = ["core", "data", "viz"]
