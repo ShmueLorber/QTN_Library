@@ -14,4 +14,4 @@ dependencies = [
 ]
 
 [tool.setuptools]
-packages = ["core", "data", "viz"]
+packages = ["core", "data", "viz", "models", "training"]
