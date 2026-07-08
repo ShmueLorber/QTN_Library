@@ -6,6 +6,7 @@ from core.hamiltonian import random_H_vec
 from models.base import Topology
 from models.classification import ClassificationModel
 from training.adjoint import batch_cost_and_gradient
+from training.metrics import accuracy_precision_recall
 from training.optimizers import adam_train
 
 
@@ -25,6 +26,26 @@ class TestEncode(unittest.TestCase):
             ratios = psi[x_arr != 0] / x_arr[x_arr != 0]
             np.testing.assert_allclose(ratios, ratios[0], atol=1e-12)
             self.assertGreater(ratios[0], 0.0)
+
+
+def _make_two_class_toy_dataset(n_per_class: int = 10, angle_noise: float = 0.15, seed: int = 42):
+    """
+    Two noisy classes in the 2D encoder-site space: samples clustered around
+    0 and pi/2 radians (i.e. near [1,0] and [0,1]) with Gaussian angle noise.
+
+    Returns (inputs, targets, labels): targets are one-hot, labels are plain
+    ints -- shared by TestClassificationAbility and tests/test_viz_training.py.
+    """
+    rng = np.random.default_rng(seed)
+
+    def make_samples(center_angle, label, n):
+        angles = center_angle + rng.normal(0.0, angle_noise, size=n)
+        xs     = [np.array([np.cos(a), np.sin(a)]) for a in angles]
+        return xs, [np.eye(2)[label]] * n, [label] * n
+
+    xs0, t0, y0 = make_samples(0.0,       0, n_per_class)
+    xs1, t1, y1 = make_samples(np.pi / 2, 1, n_per_class)
+    return xs0 + xs1, t0 + t1, np.array(y0 + y1)
 
 
 class TestCostAnalytic(unittest.TestCase):
@@ -117,6 +138,49 @@ class TestTrainingReducesCost(unittest.TestCase):
         )
 
         self.assertLess(train_hist[-1], train_hist[0])
+
+
+class TestClassificationAbility(unittest.TestCase):
+    """
+    End-to-end check that training makes the network actually discriminate
+    between two noisy classes (argmax of decoder-population readout), not
+    just that the scalar cost goes down.
+    """
+
+    def setUp(self):
+        self.topo = Topology(encoder_neurons=2, latent=3, decoder_neurons=2)
+        self.model = ClassificationModel(
+            self.topo, gamma_in=np.ones(2), gamma_out=np.ones(2), gamma_dep=0.03,
+        )
+        # seed=2 starts at chance-level accuracy (0.5) on this toy dataset, so the
+        # test can prove training does the work rather than the classes already
+        # being separable under an arbitrary random Hamiltonian.
+        self.H_vec_init = random_H_vec(
+            self.topo.encoder_neurons, self.topo.latent, self.topo.decoder_neurons,
+            scale=0.5, seed=2,
+        )
+
+        self.inputs, self.targets, self.labels = _make_two_class_toy_dataset()
+
+    def _metrics_at(self, H_vec):
+        preds = np.array([self.model.predict_label(H_vec, x) for x in self.inputs])
+        return accuracy_precision_recall(self.labels, preds, n_classes=2)
+
+    def test_training_improves_classification_accuracy(self):
+        before = self._metrics_at(self.H_vec_init)
+
+        H_vec_trained, train_hist, _ = adam_train(
+            self.model, self.H_vec_init, self.inputs, self.targets,
+            n_steps=150, lr=0.05, print_every=0,
+        )
+        after = self._metrics_at(H_vec_trained)
+
+        self.assertLess(train_hist[-1], train_hist[0])
+        self.assertGreater(after.accuracy, before.accuracy,
+            msg=f"before={before.accuracy:.2f} after={after.accuracy:.2f}")
+        self.assertGreaterEqual(after.accuracy, 0.9)
+        self.assertGreaterEqual(after.precision, 0.9)
+        self.assertGreaterEqual(after.recall, 0.9)
 
 
 if __name__ == '__main__':
