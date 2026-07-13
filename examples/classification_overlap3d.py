@@ -23,9 +23,11 @@ SEED = 0
 
 # --- dataset ---------------------------------------------------------------
 centers = np.array([
-    [1.0, 0.0, 0.0],
-    [-0.5, 0.87, 0.0],
-    [-0.5, -0.87, 0.3],
+    [0, 10, 0],
+    [10, 0, 0],
+    [0, 0, 10],
+    [-15, 15, 15],
+    [0, 10, -15]
 ])
 q = centers.shape[0]
 inputs, targets, labels = generate_overlap3d_dataset(centers, num_states=60, width=0.3, seed=SEED)

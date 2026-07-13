@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from data.datasets import generate_overlap3d_dataset, generate_ipr_dataset, ipr
+from data.datasets import generate_overlap3d_dataset, generate_ipr_dataset, generate_iris_dataset, ipr
 
 
 class TestOverlap3DDataset(unittest.TestCase):
@@ -84,6 +84,64 @@ class TestIPRDataset(unittest.TestCase):
         # IPR can never exceed k=5, so this floor is unreachable regardless of attempts.
         with self.assertRaises(RuntimeError):
             generate_ipr_dataset(k=5, boundaries=(5.5, 1.5), num_states=2, seed=5, max_attempts=20)
+
+
+class TestIrisDataset(unittest.TestCase):
+    """
+    Loads the bundled Iris reference dataset and amplitude-encodes it
+    (data.encodings.amplitude_encode). Defaults to all 4 raw features;
+    feature_indices=(0, 2, 3) replicates
+    Qlustering_matlab_files/extractIris.m's column selection (drops sepal
+    width) for comparison against the MATLAB reference.
+    """
+
+    def test_exact_sample_count_and_balance(self):
+        inputs, targets, labels = generate_iris_dataset()
+        self.assertEqual(len(inputs), 150)
+        self.assertEqual(len(targets), 150)
+        self.assertEqual(len(labels), 150)
+        np.testing.assert_array_equal(np.bincount(labels, minlength=3), [50, 50, 50])
+
+    def test_default_uses_all_four_features(self):
+        inputs, _, _ = generate_iris_dataset()
+        for x in inputs:
+            self.assertEqual(len(x), 4)
+            self.assertAlmostEqual(np.linalg.norm(x), 1.0, places=12)
+
+    def test_feature_indices_selects_subset(self):
+        inputs, _, _ = generate_iris_dataset(feature_indices=(0, 2, 3))
+        for x in inputs:
+            self.assertEqual(len(x), 3)
+            self.assertAlmostEqual(np.linalg.norm(x), 1.0, places=12)
+
+    def test_one_hot_targets_match_labels(self):
+        _, targets, labels = generate_iris_dataset()
+        for t, l in zip(targets, labels):
+            self.assertEqual(int(np.argmax(t)), l)
+
+    def test_first_row_matches_classic_fisher_iris_reference(self):
+        # The best-known Iris row: sepal=[5.1,3.5], petal=[1.4,0.2], setosa.
+        # Default (all 4 features), L2-normalized; label 0 = setosa
+        # (alphabetically first).
+        inputs, _, labels = generate_iris_dataset()
+        expected = np.array([5.1, 3.5, 1.4, 0.2])
+        expected = expected / np.linalg.norm(expected)
+        np.testing.assert_allclose(inputs[0], expected, atol=1e-12)
+        self.assertEqual(labels[0], 0)
+
+    def test_first_row_with_feature_indices_matches_matlab_reference(self):
+        # extractIris.m drops sepal width -> keeps [5.1, 1.4, 0.2].
+        inputs, _, labels = generate_iris_dataset(feature_indices=(0, 2, 3))
+        expected = np.array([5.1, 1.4, 0.2])
+        expected = expected / np.linalg.norm(expected)
+        np.testing.assert_allclose(inputs[0], expected, atol=1e-12)
+        self.assertEqual(labels[0], 0)
+
+    def test_deterministic(self):
+        a = generate_iris_dataset()
+        b = generate_iris_dataset()
+        np.testing.assert_array_equal(a[0], b[0])
+        np.testing.assert_array_equal(a[2], b[2])
 
 
 if __name__ == '__main__':

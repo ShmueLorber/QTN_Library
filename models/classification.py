@@ -22,12 +22,9 @@ from core.dynamics import compute_steady_state
 from core.hamiltonian import H_from_vec
 from core.lindblad import build_L_plain
 from core.observables import site_population
-from models.base import QTNModel, Topology
+from data.encodings import amplitude_encode
+from models.base import QTNModel, Topology, decoder_slice, population_squared_distance_cost
 from training.metrics import accuracy_precision_recall
-
-
-def _decoder_slice(topo: Topology) -> slice:
-    return slice(topo.n - topo.decoder_neurons + 1, topo.n + 1)
 
 
 class ClassificationModel(QTNModel):
@@ -41,31 +38,17 @@ class ClassificationModel(QTNModel):
         return self._topo
 
     def encode(self, x: np.ndarray) -> np.ndarray:
-        """L2-normalize the raw feature vector onto the k encoder sites."""
-        x = np.asarray(x, dtype=float)
-        return x / np.linalg.norm(x)
+        """Amplitude-encode the raw feature vector onto the k encoder sites."""
+        return amplitude_encode(x)
 
     def cost(self, rho: np.ndarray, target: np.ndarray) -> tuple[float, np.ndarray]:
         """
         Squared Euclidean distance between normalized decoder-site populations
         and a one-hot target label.
         """
-        topo = self._topo
-        d_sl = _decoder_slice(topo)
-
+        d_sl = decoder_slice(self._topo)
         pop, total = site_population(rho, d_sl)
-        if abs(total) < 1e-12:
-            return 1.0, np.zeros_like(rho)
-
-        p = pop / total
-        r = p - np.asarray(target, dtype=float)
-        value   = float(np.sum(r ** 2))
-        scalar2 = float(np.dot(r, p))
-
-        dC_drho = np.zeros_like(rho)
-        for j in range(topo.decoder_neurons):
-            dC_drho[d_sl.start + j, d_sl.start + j] = (2.0 / total) * (r[j] - scalar2)
-        return value, dC_drho
+        return population_squared_distance_cost(pop, total, target, rho, d_sl)
 
     def predict_populations(self, H_vec: np.ndarray, x: np.ndarray) -> np.ndarray:
         """Forward pass at a fixed H_vec: normalized decoder-site populations for input x."""
@@ -76,7 +59,7 @@ class ClassificationModel(QTNModel):
                            self.gamma_in, self.gamma_out, self.gamma_dep, topo.inter_k, topo.inter_q)
         rho_s = compute_steady_state(self.encode(x), L, topo.encoder_neurons, topo.latent,
                                       topo.decoder_neurons, topo.inter_k, topo.inter_q)
-        pop, _ = site_population(rho_s, _decoder_slice(topo), normalize=True)
+        pop, _ = site_population(rho_s, decoder_slice(topo), normalize=True)
         return pop
 
     def predict_label(self, H_vec: np.ndarray, x: np.ndarray) -> int:

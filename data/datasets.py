@@ -1,13 +1,21 @@
 """
-data.datasets — synthetic classification dataset generators.
+data.datasets — synthetic classification dataset generators, plus the Iris
+reference dataset.
 
-Ports of the user's MATLAB research generators. Both produce classical
-feature vectors that are already unit-normalized, so models.classification's
-encode() (L2-normalize) is a harmless no-op on top -- no separate encoding
-step is needed here.
+Ports of the user's MATLAB research generators. Both synthetic generators
+produce classical feature vectors that are already unit-normalized, so
+models.classification's encode() (L2-normalize) is a harmless no-op on top --
+no separate encoding step is needed here.
 """
 
+import csv
+from pathlib import Path
+
 import numpy as np
+
+from data.encodings import amplitude_encode
+
+_IRIS_CSV = Path(__file__).parent / 'iris.csv'
 
 
 def generate_overlap3d_dataset(
@@ -108,4 +116,43 @@ def generate_ipr_dataset(
     labels = np.array([0] * n0 + [1] * n1)
     eye2   = np.eye(2)
     targets = [eye2[l] for l in labels]
+    return inputs, targets, labels
+
+
+def generate_iris_dataset(feature_indices=None) -> tuple[list, list, np.ndarray]:
+    """
+    Reads the bundled data/iris.csv (the canonical Fisher iris values, one
+    row per sample, raw columns sepal_length/sepal_width/petal_length/
+    petal_width/species) and amplitude-encodes it via
+    data.encodings.amplitude_encode.
+
+    feature_indices: optional subset of the 4 raw columns
+    (0=sepal_length, 1=sepal_width, 2=petal_length, 3=petal_width) to keep.
+    Defaults to all 4. Pass (0, 2, 3) to replicate
+    Qlustering_matlab_files/extractIris.m's column selection (drops sepal
+    width) for comparison against the MATLAB reference.
+
+    Returns (inputs, targets, labels): inputs are unit vectors in
+    R^len(feature_indices or 4), targets are one-hot(3) (unused by
+    clustering's unsupervised cost, kept for return-shape parity with the
+    other generators), labels are 0/1/2 for setosa/versicolor/virginica
+    (alphabetical order, matching MATLAB's grp2idx(species) minus 1).
+    """
+    species_order = ['setosa', 'versicolor', 'virginica']
+    rows = []
+    with open(_IRIS_CSV, newline='') as f:
+        for row in csv.DictReader(f):
+            rows.append((
+                float(row['sepal_length']), float(row['sepal_width']),
+                float(row['petal_length']), float(row['petal_width']),
+                species_order.index(row['species']),
+            ))
+
+    X_raw  = np.array([r[:4] for r in rows])
+    labels = np.array([r[4] for r in rows])
+    X      = amplitude_encode(X_raw, feature_indices)
+
+    eye3    = np.eye(3)
+    inputs  = [X[i] for i in range(len(X))]
+    targets = [eye3[l] for l in labels]
     return inputs, targets, labels

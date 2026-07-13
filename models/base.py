@@ -56,3 +56,33 @@ class QTNModel(ABC):
     @abstractmethod
     def cost(self, rho: np.ndarray, target) -> tuple[float, np.ndarray]:
         """(value, dC/drho); must be scale-invariant in rho (see module docstring)."""
+
+
+def decoder_slice(topo: Topology) -> slice:
+    """Index range of the q decoder sites within the l x l site-chain."""
+    return slice(topo.n - topo.decoder_neurons + 1, topo.n + 1)
+
+
+def population_squared_distance_cost(
+    pop: np.ndarray, total: float, target: np.ndarray, rho_like: np.ndarray, d_sl: slice,
+) -> tuple[float, np.ndarray]:
+    """
+    Squared Euclidean distance between normalized populations (pop/total) and target,
+    plus the analytic dC/drho on the decoder diagonal. Shared by classification (target =
+    external one-hot label) and clustering (target = a pseudo-label derived from pop/total
+    itself) -- both reduce to the same functional form once `target` is known.
+
+    Caller has already computed pop, total = core.observables.site_population(rho, d_sl).
+    """
+    if abs(total) < 1e-12:
+        return 1.0, np.zeros_like(rho_like)
+
+    p = pop / total
+    r = p - np.asarray(target, dtype=float)
+    value   = float(np.sum(r ** 2))
+    scalar2 = float(np.dot(r, p))
+
+    dC_drho = np.zeros_like(rho_like)
+    for j in range(len(target)):
+        dC_drho[d_sl.start + j, d_sl.start + j] = (2.0 / total) * (r[j] - scalar2)
+    return value, dC_drho
