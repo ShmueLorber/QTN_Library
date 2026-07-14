@@ -5,11 +5,49 @@ layered-site-chain Hamiltonian, driven to a Lindblad steady state, reused as the
 computational core for **classification** and **clustering** tasks. The physics
 is trained end-to-end with an analytic adjoint gradient and Adam — no autodiff
 framework required.
+The research establishing these models is published in:
 
-This library grew out of MATLAB research code and re-implements that physics in
-Python on a shared, task-agnostic contract so new task heads (beyond
-classification/clustering) can be added without touching the physics or
-training code.
+Lorber, S., Zimron, O., Zak, I. L., Milo, A., & Dubi, Y. (2024). Using quantum transport networks for classification: A path toward quantum computing for machine learning. Physical Review Applied, 22(1), 014041.‏
+
+Lorber, S., & Dubi, Y. (2026). Qlustering for Data Clustering via Network-Based Quantum Transport. arXiv preprint arXiv:2605.10844.‏
+
+## Classification vs. clustering
+
+Both tasks reuse the exact same physics (`core/`) and training loop
+(`training/adjoint.py`, `training/optimizers.py`); they differ only in `cost()`:
+
+- **Classification** (`models/classification.py`): cost is the squared distance
+  between normalized decoder-site populations and an external one-hot label —
+  ordinary supervised learning.
+- **Clustering** (`models/clustering.py`): unsupervised — `cost()` never looks at
+  the ground-truth label. Instead it builds a pseudo-target from the model's own
+  current readout (hard argmax, or a boundaries-based soft rule for exactly 2
+  clusters) and trains toward that. Because a purely self-referential objective
+  can collapse every sample onto one cluster, the default cost includes a
+  diversity penalty that biases pseudo-target selection away from whatever
+  cluster an exponential moving average says is overrepresented. Ground-truth
+  labels are only used for reporting (Rand-Index / adjusted Rand-Index / purity
+  in `training/metrics.py`), never inside the cost function.
+
+For clustering, `training/consensus.py` also supports running many independent
+trainings and combining them via UPGMA hierarchical clustering of their
+co-association matrix — generally more robust than any single run.
+
+## The model contract
+
+Every task is a `QTNModel` (`models/base.py`):
+
+```python
+class QTNModel(ABC):
+    def topology(self) -> Topology: ...          # site-chain sizes
+    def encode(self, x) -> np.ndarray: ...        # classical x -> psi_in
+    def cost(self, rho, target) -> tuple[float, np.ndarray]: ...  # (value, dC/drho)
+```
+
+`training/adjoint.py` and `training/optimizers.py` know nothing about what a
+specific model measures — they only call `encode()` and `cost()`. This is what lets
+classification and clustering (and any future task) share one physics engine and
+one optimizer.
 
 ## How it works
 
@@ -29,21 +67,7 @@ training code.
 6. **Train** — `training/optimizers.py` runs Adam over `H_vec` for any model that
    implements the contract below.
 
-## The model contract
 
-Every task is a `QTNModel` (`models/base.py`):
-
-```python
-class QTNModel(ABC):
-    def topology(self) -> Topology: ...          # site-chain sizes
-    def encode(self, x) -> np.ndarray: ...        # classical x -> psi_in
-    def cost(self, rho, target) -> tuple[float, np.ndarray]: ...  # (value, dC/drho)
-```
-
-`training/adjoint.py` and `training/optimizers.py` know nothing about what a
-specific model measures — they only call `encode()` and `cost()`. This is what lets
-classification and clustering (and any future task) share one physics engine and
-one optimizer.
 
 ## Repository layout
 
@@ -145,27 +169,7 @@ Run any example directly, e.g.:
 python examples/clustering_iris.py
 ```
 
-## Classification vs. clustering
 
-Both tasks reuse the exact same physics (`core/`) and training loop
-(`training/adjoint.py`, `training/optimizers.py`); they differ only in `cost()`:
-
-- **Classification** (`models/classification.py`): cost is the squared distance
-  between normalized decoder-site populations and an external one-hot label —
-  ordinary supervised learning.
-- **Clustering** (`models/clustering.py`): unsupervised — `cost()` never looks at
-  the ground-truth label. Instead it builds a pseudo-target from the model's own
-  current readout (hard argmax, or a boundaries-based soft rule for exactly 2
-  clusters) and trains toward that. Because a purely self-referential objective
-  can collapse every sample onto one cluster, the default cost includes a
-  diversity penalty that biases pseudo-target selection away from whatever
-  cluster an exponential moving average says is overrepresented. Ground-truth
-  labels are only used for reporting (Rand-Index / adjusted Rand-Index / purity
-  in `training/metrics.py`), never inside the cost function.
-
-For clustering, `training/consensus.py` also supports running many independent
-trainings and combining them via UPGMA hierarchical clustering of their
-co-association matrix — generally more robust than any single run.
 
 ## Testing
 
@@ -173,8 +177,3 @@ co-association matrix — generally more robust than any single run.
 pytest
 ```
 
-## Status
-
-Core physics, classification, and clustering (including consensus clustering)
-are implemented and tested. An autoencoder task head existed as a prototype in
-prior research code but is out of scope for this port.
