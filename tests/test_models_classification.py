@@ -12,7 +12,7 @@ from training.optimizers import adam_train
 
 class TestEncode(unittest.TestCase):
     def setUp(self):
-        topo = Topology(encoder_neurons=3, latent=2, decoder_neurons=2)
+        topo = Topology(input_sites=3, latent=2, output_sites=2)
         self.model = ClassificationModel(
             topo, gamma_in=np.ones(3), gamma_out=np.ones(2), gamma_dep=0.03,
         )
@@ -30,7 +30,7 @@ class TestEncode(unittest.TestCase):
 
 def _make_two_class_toy_dataset(n_per_class: int = 10, angle_noise: float = 0.15, seed: int = 42):
     """
-    Two noisy classes in the 2D encoder-site space: samples clustered around
+    Two noisy classes in the 2D input-site space: samples clustered around
     0 and pi/2 radians (i.e. near [1,0] and [0,1]) with Gaussian angle noise.
 
     Returns (inputs, targets, labels): targets are one-hot, labels are plain
@@ -50,14 +50,14 @@ def _make_two_class_toy_dataset(n_per_class: int = 10, angle_noise: float = 0.15
 
 class TestCostAnalytic(unittest.TestCase):
     def setUp(self):
-        self.topo = Topology(encoder_neurons=2, latent=3, decoder_neurons=2)
+        self.topo = Topology(input_sites=2, latent=3, output_sites=2)
         self.model = ClassificationModel(
             self.topo, gamma_in=np.ones(2), gamma_out=np.ones(2), gamma_dep=0.03,
         )
         self.l = self.topo.l
-        self.d_start = self.topo.n - self.topo.decoder_neurons + 1
+        self.d_start = self.topo.n - self.topo.output_sites + 1
 
-    def _rho_with_decoder_pop(self, pop_values):
+    def _rho_with_output_pop(self, pop_values):
         rho = np.zeros((self.l, self.l), dtype=complex)
         for j, v in enumerate(pop_values):
             rho[self.d_start + j, self.d_start + j] = v
@@ -65,14 +65,14 @@ class TestCostAnalytic(unittest.TestCase):
 
     def test_cost_zero_at_perfect_prediction(self):
         target = np.array([1.0, 0.0])
-        rho = self._rho_with_decoder_pop(target)
+        rho = self._rho_with_output_pop(target)
         value, grad = self.model.cost(rho, target)
         self.assertAlmostEqual(value, 0.0, places=12)
         np.testing.assert_allclose(np.diag(grad).real[self.d_start:self.d_start + 2], 0.0, atol=1e-12)
 
     def test_cost_matches_manual_value(self):
         target = np.array([1.0, 0.0])
-        rho = self._rho_with_decoder_pop([0.3, 0.7])   # p = [0.3, 0.7], total = 1.0
+        rho = self._rho_with_output_pop([0.3, 0.7])   # p = [0.3, 0.7], total = 1.0
         value, _ = self.model.cost(rho, target)
         expected = (0.3 - 1.0) ** 2 + (0.7 - 0.0) ** 2
         self.assertAlmostEqual(value, expected, places=12)
@@ -87,14 +87,14 @@ class TestCostAnalytic(unittest.TestCase):
 
 class TestGradientAgainstFiniteDifference(unittest.TestCase):
     def setUp(self):
-        self.topo = Topology(encoder_neurons=2, latent=3, decoder_neurons=2)
+        self.topo = Topology(input_sites=2, latent=3, output_sites=2)
         self.model = ClassificationModel(
             self.topo, gamma_in=np.ones(2), gamma_out=np.ones(2), gamma_dep=0.03,
         )
         self.inputs  = [np.array([1.0, 0.0]), np.array([0.0, 1.0]), np.array([1.0, 1.0])]
         self.targets = [np.array([1.0, 0.0]), np.array([0.0, 1.0]), np.array([1.0, 0.0])]
         self.H_vec = random_H_vec(
-            self.topo.encoder_neurons, self.topo.latent, self.topo.decoder_neurons,
+            self.topo.input_sites, self.topo.latent, self.topo.output_sites,
             scale=0.5, seed=3,
         )
 
@@ -121,7 +121,7 @@ class TestGradientAgainstFiniteDifference(unittest.TestCase):
 
 class TestTrainingReducesCost(unittest.TestCase):
     def test_cost_decreases(self):
-        topo = Topology(encoder_neurons=2, latent=3, decoder_neurons=2)
+        topo = Topology(input_sites=2, latent=3, output_sites=2)
         model = ClassificationModel(
             topo, gamma_in=np.ones(2), gamma_out=np.ones(2), gamma_dep=0.03,
         )
@@ -129,7 +129,7 @@ class TestTrainingReducesCost(unittest.TestCase):
         targets = [np.array([1.0, 0.0]), np.array([0.0, 1.0])]
 
         H_vec_init = random_H_vec(
-            topo.encoder_neurons, topo.latent, topo.decoder_neurons, scale=0.5, seed=3,
+            topo.input_sites, topo.latent, topo.output_sites, scale=0.5, seed=3,
         )
 
         _, train_hist, _ = adam_train(
@@ -143,12 +143,12 @@ class TestTrainingReducesCost(unittest.TestCase):
 class TestClassificationAbility(unittest.TestCase):
     """
     End-to-end check that training makes the network actually discriminate
-    between two noisy classes (argmax of decoder-population readout), not
+    between two noisy classes (argmax of output-population readout), not
     just that the scalar cost goes down.
     """
 
     def setUp(self):
-        self.topo = Topology(encoder_neurons=2, latent=3, decoder_neurons=2)
+        self.topo = Topology(input_sites=2, latent=3, output_sites=2)
         self.model = ClassificationModel(
             self.topo, gamma_in=np.ones(2), gamma_out=np.ones(2), gamma_dep=0.03,
         )
@@ -156,7 +156,7 @@ class TestClassificationAbility(unittest.TestCase):
         # test can prove training does the work rather than the classes already
         # being separable under an arbitrary random Hamiltonian.
         self.H_vec_init = random_H_vec(
-            self.topo.encoder_neurons, self.topo.latent, self.topo.decoder_neurons,
+            self.topo.input_sites, self.topo.latent, self.topo.output_sites,
             scale=0.5, seed=2,
         )
 

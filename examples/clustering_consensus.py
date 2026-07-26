@@ -41,20 +41,20 @@ q = centers.shape[0]
 inputs, _, labels = generate_overlap3d_dataset(centers, num_states=60, width=0.1, seed=SEED)
 
 # --- topology + per-run trainer --------------------------------------------------
-topo = Topology(encoder_neurons=3, latent=2, decoder_neurons=q)
+topo = Topology(input_sites=3, latent=2, output_sites=q)
 
 
 def model_factory():
     # a FRESH model per run: ClusteringModel carries a stateful occupancy EMA
     # (diversity-penalty anti-collapse mechanism) that must not leak across runs.
-    return ClusteringModel(topo, gamma_in=np.ones(3), gamma_out=np.ones(q), gamma_dep=0.03)
+    return ClusteringModel(topo, gamma_in=np.ones(3), gamma_out=np.ones(q), gamma_dep=0.0)
 
 
 _seed_counter = iter(range(SEED, SEED + 10_000))
 
 
 def H_vec_init_factory():
-    return random_H_vec(topo.encoder_neurons, topo.latent, topo.decoder_neurons,
+    return random_H_vec(topo.input_sites, topo.latent, topo.output_sites,
                          scale=0.5, seed=next(_seed_counter))
 
 
@@ -79,7 +79,7 @@ fig_consensus = plot_overlap3d_dataset(
     inputs, consensus_aligned, title=f"Overlap3D -- consensus of {ITERATIONS} runs (Hungarian-aligned)",
 )
 fig_dendrogram = plot_dendrogram(
-    consensus_linkage(result['classification_mat']),
+    consensus_linkage(result['cluster_assignments']),
     title=f"Consensus dendrogram ({ITERATIONS} runs)",
 )
 fig_confusion = plot_confusion_matrices(

@@ -19,12 +19,12 @@ from viz.training_curves import plot_training_curves
 
 class TestTrainingVisualization(unittest.TestCase):
     def setUp(self):
-        self.topo = Topology(encoder_neurons=2, latent=3, decoder_neurons=2)
+        self.topo = Topology(input_sites=2, latent=3, output_sites=2)
         self.model = ClassificationModel(
             self.topo, gamma_in=np.ones(2), gamma_out=np.ones(2), gamma_dep=0.03,
         )
         self.H_vec_init = random_H_vec(
-            self.topo.encoder_neurons, self.topo.latent, self.topo.decoder_neurons,
+            self.topo.input_sites, self.topo.latent, self.topo.output_sites,
             scale=0.5, seed=2,
         )
 

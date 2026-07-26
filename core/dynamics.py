@@ -16,7 +16,7 @@ def build_psihelp_vec(psi_in: np.ndarray, l: int, k: int) -> np.ndarray:
     """
     Vectorise |psihelp><psihelp| in column-major order.
 
-    psihelp places psi_in at encoder sites 1..k; all other sites are zero.
+    psihelp places psi_in at input sites 1..k; all other sites are zero.
     """
     psihelp        = np.zeros(l, dtype=complex)
     psihelp[1:k+1] = psi_in
@@ -24,14 +24,14 @@ def build_psihelp_vec(psi_in: np.ndarray, l: int, k: int) -> np.ndarray:
 
 
 def compute_steady_state(
-    psi_in:          np.ndarray,
-    L_plain:         sp.csr_matrix,
-    encoder_neurons: int,
-    latent:          int,
-    decoder_neurons: int,
-    inter_k:         int   = 0,
-    inter_q:         int   = 0,
-    tol:             float = 1e-6,
+    psi_in:       np.ndarray,
+    L_plain:      sp.csr_matrix,
+    input_sites:  int,
+    latent:       int,
+    output_sites: int,
+    inter_input:  int   = 0,
+    inter_output: int   = 0,
+    tol:          float = 1e-6,
 ) -> np.ndarray:
     """
     Rank-1 method: solve L_plain . vec(rho_s) = psihelp_vec.
@@ -39,7 +39,7 @@ def compute_steady_state(
     Returns rho_s normalised to Tr(rho_s) = 1.
     Raises ValueError if the result is not physical within tol.
     """
-    k, ik, m, iq, q = encoder_neurons, inter_k, latent, inter_q, decoder_neurons
+    k, ik, m, iq, q = input_sites, inter_input, latent, inter_output, output_sites
     l               = 1 + k + ik + m + iq + q
     rhs             = build_psihelp_vec(psi_in, l, k)
     rho_s           = spsolve(L_plain, rhs).reshape(l, l, order='F')

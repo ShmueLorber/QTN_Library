@@ -34,7 +34,7 @@ def _pullback_H_grad(G_H: np.ndarray, topo: Topology) -> np.ndarray:
     Adjoint of H_from_vec: mirrors its symmetrisation and block mask.
     Diagonal entries are always free; blocked off-diagonal entries are zeroed.
     """
-    k, ik, m, iq = topo.encoder_neurons, topo.inter_k, topo.latent, topo.inter_q
+    k, ik, m, iq = topo.input_sites, topo.inter_input, topo.latent, topo.inter_output
     n    = topo.n
     G_nn = G_H[1:, 1:].real   # n x n; H_vec is real so the gradient is real
 
@@ -42,26 +42,26 @@ def _pullback_H_grad(G_H: np.ndarray, topo: Topology) -> np.ndarray:
     G_off = np.triu(G_nn + G_nn.T, 1)
 
     # Block indices (mirrors core.hamiltonian.H_from_vec)
-    e_sl  = slice(0,          k)
-    ik_sl = slice(k,          k + ik)
+    in_sl  = slice(0,          k)
+    mid_in_sl = slice(k,          k + ik)
     m_sl  = slice(k + ik,     k + ik + m)
-    iq_sl = slice(k + ik + m, k + ik + m + iq)
-    d_sl  = slice(k + ik + m + iq, n)
+    mid_out_sl = slice(k + ik + m, k + ik + m + iq)
+    out_sl  = slice(k + ik + m + iq, n)
 
     # Always blocked
-    G_off[e_sl, e_sl] = 0
-    G_off[d_sl, d_sl] = 0
-    G_off[e_sl, d_sl] = 0
+    G_off[in_sl, in_sl] = 0
+    G_off[out_sl, out_sl] = 0
+    G_off[in_sl, out_sl] = 0
 
     # Blocked only when intermediate nodes exist
     if ik > 0:
-        G_off[e_sl,  m_sl]  = 0
-        G_off[ik_sl, iq_sl] = 0
-        G_off[ik_sl, d_sl]  = 0
+        G_off[in_sl,  m_sl]  = 0
+        G_off[mid_in_sl, mid_out_sl] = 0
+        G_off[mid_in_sl, out_sl]  = 0
     if iq > 0:
-        G_off[m_sl, d_sl]   = 0
+        G_off[m_sl, out_sl]   = 0
     if ik > 0 and iq > 0:
-        G_off[e_sl, iq_sl]  = 0
+        G_off[in_sl, mid_out_sl]  = 0
 
     G_pullback = G_off.copy()
     np.fill_diagonal(G_pullback, np.diag(G_nn))   # diagonal always free
@@ -80,12 +80,12 @@ def batch_cost_and_gradient(
     Builds L once per call, then does one forward + one adjoint spsolve per sample.
     """
     topo             = model.topology()
-    k, ik, m, iq, q  = (topo.encoder_neurons, topo.inter_k, topo.latent,
-                        topo.inter_q, topo.decoder_neurons)
+    k, ik, m, iq, q  = (topo.input_sites, topo.inter_input, topo.latent,
+                        topo.inter_output, topo.output_sites)
     l = topo.l
 
-    H_net = H_from_vec(H_vec, topo.encoder_neurons, topo.latent, topo.decoder_neurons, ik, iq)
-    L     = build_L_plain(topo.encoder_neurons, topo.latent, topo.decoder_neurons, H_net,
+    H_net = H_from_vec(H_vec, topo.input_sites, topo.latent, topo.output_sites, ik, iq)
+    L     = build_L_plain(topo.input_sites, topo.latent, topo.output_sites, H_net,
                            model.gamma_in, model.gamma_out, model.gamma_dep, ik, iq)
     L_adj = L.conj().T.tocsr()
 

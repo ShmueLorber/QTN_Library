@@ -12,11 +12,13 @@ _H_net = H_from_vec(_H_vec, _k, _m, _q)
 class TestSiteLabels(unittest.TestCase):
     def test_labels_count_and_order(self):
         labels = _site_labels(_k, _m, _q)
-        self.assertEqual(labels, ['vac', 'e1', 'e2', 'e3', 'l1', 'l2', 'd1', 'd2', 'd3'])
+        self.assertEqual(labels, ['vac', 'in1', 'in2', 'in3', 'lat1', 'lat2', 'out1', 'out2', 'out3'])
 
     def test_labels_with_intermediate_layers(self):
-        labels = _site_labels(2, 3, 2, inter_k=1, inter_q=1)
-        self.assertEqual(labels, ['vac', 'e1', 'e2', 'ik1', 'l1', 'l2', 'l3', 'iq1', 'd1', 'd2'])
+        labels = _site_labels(2, 3, 2, inter_input=1, inter_output=1)
+        self.assertEqual(
+            labels, ['vac', 'in1', 'in2', 'ii1', 'lat1', 'lat2', 'lat3', 'io1', 'out1', 'out2'],
+        )
 
 
 class TestPrintHNet(unittest.TestCase):

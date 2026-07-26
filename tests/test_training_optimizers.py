@@ -10,16 +10,16 @@ from tests.test_training_adjoint import _DummyRatioModel
 
 class TestAdamTrain(unittest.TestCase):
     def test_cost_decreases(self):
-        topo = Topology(encoder_neurons=2, latent=3, decoder_neurons=2)
+        topo = Topology(input_sites=2, latent=3, output_sites=2)
         model = _DummyRatioModel(
-            topo, gamma_in=np.ones(topo.encoder_neurons),
-            gamma_out=np.ones(topo.decoder_neurons), gamma_dep=0.03,
+            topo, gamma_in=np.ones(topo.input_sites),
+            gamma_out=np.ones(topo.output_sites), gamma_dep=0.03,
         )
         inputs  = [np.array([1.0, 0.0]), np.array([0.0, 1.0])]
         targets = [np.array([1.0, 0.0]), np.array([0.0, 1.0])]
 
         H_vec_init = random_H_vec(
-            topo.encoder_neurons, topo.latent, topo.decoder_neurons, scale=0.5, seed=3,
+            topo.input_sites, topo.latent, topo.output_sites, scale=0.5, seed=3,
         )
 
         _, train_hist, _ = adam_train(

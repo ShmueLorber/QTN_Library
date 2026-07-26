@@ -1,14 +1,18 @@
 """
 viz.dynamics_plots — coherence and population plots for Lindblad trajectories.
+
+Returns the Figure rather than calling plt.show(), same convention as the
+rest of viz/ -- callers/tests control display vs. saving.
 """
 
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 
 from core.observables import coherence_l1
 
 
-def plot_coherence(times: np.ndarray, rho_t: np.ndarray) -> None:
+def plot_coherence(times: np.ndarray, rho_t: np.ndarray) -> Figure:
     """Plot C(t)/C(0) on a log-linear scale."""
     coherence      = np.array([coherence_l1(rho_t[k]) for k in range(len(times))])
     coherence_norm = coherence / coherence[0]
@@ -19,11 +23,11 @@ def plot_coherence(times: np.ndarray, rho_t: np.ndarray) -> None:
     ax.set_ylabel('C(t) / C(0)  [log scale]')
     ax.set_title('Coherence decay — l1-norm of off-diagonal elements')
     ax.legend()
-    plt.tight_layout()
-    plt.show()
+    fig.tight_layout()
+    return fig
 
 
-def plot_populations(t: np.ndarray, rho_t: np.ndarray, nQ: int) -> None:
+def plot_populations(t: np.ndarray, rho_t: np.ndarray, nQ: int) -> Figure:
     """Plot diagonal populations over time for all basis states."""
     dim    = rho_t.shape[1]
     pops   = np.real(np.diagonal(rho_t, axis1=1, axis2=2))
@@ -36,5 +40,5 @@ def plot_populations(t: np.ndarray, rho_t: np.ndarray, nQ: int) -> None:
     ax.set_ylabel('Population')
     ax.set_title('Lindblad evolution — diagonal populations')
     ax.legend(fontsize=8)
-    plt.tight_layout()
-    plt.show()
+    fig.tight_layout()
+    return fig

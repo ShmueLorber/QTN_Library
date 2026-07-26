@@ -18,7 +18,7 @@ class TestQlusteringSearch(unittest.TestCase):
     """
 
     def setUp(self):
-        self.topo = Topology(encoder_neurons=2, latent=3, decoder_neurons=3)
+        self.topo = Topology(input_sites=2, latent=3, output_sites=3)
         # diversity_penalty=0.0: the search optimizer is a from-scratch
         # alternative to the Adam collapse-avoidance mechanism, not meant to
         # be combined with it.
@@ -31,7 +31,7 @@ class TestQlusteringSearch(unittest.TestCase):
             np.array([-1.0, 1.0]), np.array([1.0, -1.0]), np.array([-1.0, -1.0]),
         ]
         self.H_vec_init = random_H_vec(
-            self.topo.encoder_neurons, self.topo.latent, self.topo.decoder_neurons, scale=0.5, seed=0,
+            self.topo.input_sites, self.topo.latent, self.topo.output_sites, scale=0.5, seed=0,
         )
 
     def test_never_leaves_a_cluster_empty(self):

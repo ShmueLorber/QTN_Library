@@ -23,40 +23,40 @@ def kron_all(ops: list) -> sp.csr_matrix:
 # ---------------------------------------------------------------------------
 
 def random_H_vec(
-    encoder_neurons: int,
-    latent:          int,
-    decoder_neurons: int,
-    scale:           float    = 0.1,
-    seed:            int | None = None,
-    inter_k:         int      = 0,
-    inter_q:         int      = 0,
+    input_sites:  int,
+    latent:       int,
+    output_sites: int,
+    scale:        float      = 0.1,
+    seed:         int | None = None,
+    inter_input:  int        = 0,
+    inter_output: int        = 0,
 ) -> np.ndarray:
     """Random n^2 parameter vector, n = k + ik + m + iq + q."""
     if seed is not None:
         np.random.seed(seed)
-    n = encoder_neurons + inter_k + latent + inter_q + decoder_neurons
+    n = input_sites + inter_input + latent + inter_output + output_sites
     return np.random.randn(n * n) * scale
 
 
 def H_from_vec(
-    H_vec:           np.ndarray,
-    encoder_neurons: int,
-    latent:          int,
-    decoder_neurons: int,
-    inter_k:         int             = 0,
-    inter_q:         int             = 0,
-    layer_mask:      np.ndarray | None = None,
+    H_vec:        np.ndarray,
+    input_sites:  int,
+    latent:       int,
+    output_sites: int,
+    inter_input:  int               = 0,
+    inter_output: int               = 0,
+    layer_mask:   np.ndarray | None = None,
 ) -> np.ndarray:
     """
     Build the l x l network Hamiltonian from a flat parameter vector.
 
-    Layer structure: encoder -- inter_k -- latent -- inter_q -- decoder
+    Layer structure: input -- inter_input -- latent -- inter_output -- output
     Only adjacent-layer connections are allowed; skip connections are blocked.
 
-    When inter_k=0 and inter_q=0, the mask reduces to the original
-    (e-e off-diag, e-d, d-d off-diag blocked; e-latent and latent-d allowed).
+    When inter_input=0 and inter_output=0, the mask reduces to the original
+    (in-in off-diag, in-out, out-out off-diag blocked; in-latent and latent-out allowed).
     """
-    k, ik, m, iq, q = encoder_neurons, inter_k, latent, inter_q, decoder_neurons
+    k, ik, m, iq, q = input_sites, inter_input, latent, inter_output, output_sites
     n = k + ik + m + iq + q
     l = n + 1
     assert len(H_vec) == n * n, f"H_vec must have length {n*n}, got {len(H_vec)}"
@@ -65,26 +65,26 @@ def H_from_vec(
     Di    = np.diag(H_mat).copy()
 
     # Block indices
-    e_sl  = slice(0,          k)
-    ik_sl = slice(k,          k + ik)
-    m_sl  = slice(k + ik,     k + ik + m)
-    iq_sl = slice(k + ik + m, k + ik + m + iq)
-    d_sl  = slice(k + ik + m + iq, n)
+    in_sl      = slice(0,              k)
+    mid_in_sl  = slice(k,              k + ik)
+    m_sl       = slice(k + ik,         k + ik + m)
+    mid_out_sl = slice(k + ik + m,     k + ik + m + iq)
+    out_sl     = slice(k + ik + m + iq, n)
 
     # Always blocked (regardless of intermediate nodes)
-    H_mat[e_sl, e_sl] = 0        # no e<->e hops
-    H_mat[d_sl, d_sl] = 0        # no d<->d hops
-    H_mat[e_sl, d_sl] = 0        # no e<->d shortcut
+    H_mat[in_sl, in_sl]   = 0  # no in<->in hops
+    H_mat[out_sl, out_sl] = 0  # no out<->out hops
+    H_mat[in_sl, out_sl]  = 0  # no in<->out shortcut
 
     # Blocked only when intermediate nodes exist (skip connections)
     if ik > 0:
-        H_mat[e_sl,  m_sl]  = 0  # no e<->m shortcut
-        H_mat[ik_sl, iq_sl] = 0  # no ik<->iq shortcut
-        H_mat[ik_sl, d_sl]  = 0  # no ik<->d shortcut
+        H_mat[in_sl, m_sl]            = 0  # no in<->latent shortcut
+        H_mat[mid_in_sl, mid_out_sl]  = 0  # no intermediate-in<->intermediate-out shortcut
+        H_mat[mid_in_sl, out_sl]      = 0  # no intermediate-in<->out shortcut
     if iq > 0:
-        H_mat[m_sl, d_sl]   = 0  # no m<->d shortcut
+        H_mat[m_sl, out_sl]           = 0  # no latent<->out shortcut
     if ik > 0 and iq > 0:
-        H_mat[e_sl, iq_sl]  = 0  # no e<->iq shortcut
+        H_mat[in_sl, mid_out_sl]      = 0  # no in<->intermediate-out shortcut
 
     if layer_mask is not None:
         H_mat[~np.asarray(layer_mask, dtype=bool)] = 0

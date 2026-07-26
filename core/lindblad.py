@@ -41,7 +41,7 @@ def build_input_dissipators(l: int, k: int, gamma_in: np.ndarray) -> sp.csr_matr
     """
     Lin2: anti-commutator part only of the input dissipators.
 
-    Acts on encoder sites 1..k only.  Keeps L_plain non-singular.
+    Acts on input sites 1..k only.  Keeps L_plain non-singular.
     """
     Id       = sp.eye(l, format='csr', dtype=complex)
     P00      = _site_proj(0, 0, l)
@@ -54,7 +54,7 @@ def build_output_dissipators(
     l: int, k: int, ik: int, latent: int, iq: int, q: int,
     gamma_out: np.ndarray,
 ) -> sp.csr_matrix:
-    """L_sink: full D(|0><site|) for each of the q decoder sites."""
+    """L_sink: full D(|0><site|) for each of the q output sites."""
     L_sink = sp.csr_matrix((l ** 2, l ** 2), dtype=complex)
     for j in range(q):
         site   = 1 + k + ik + latent + iq + j
@@ -73,23 +73,23 @@ def build_network_dephasing(l: int, gamma_dep: float) -> sp.csr_matrix:
 
 
 def build_L_plain(
-    encoder_neurons: int,
-    latent:          int,
-    decoder_neurons: int,
-    H_net:           np.ndarray,
-    gamma_in:        np.ndarray,
-    gamma_out:       np.ndarray,
-    gamma_dep:       float,
-    inter_k:         int = 0,
-    inter_q:         int = 0,
+    input_sites:  int,
+    latent:       int,
+    output_sites: int,
+    H_net:        np.ndarray,
+    gamma_in:     np.ndarray,
+    gamma_out:    np.ndarray,
+    gamma_dep:    float,
+    inter_input:  int = 0,
+    inter_output: int = 0,
 ) -> sp.csr_matrix:
     """
     Assemble L_plain = Lham + Lin2 + Ldep + L_sink.
 
-    inter_k / inter_q : number of intermediate encoder / decoder sites.
+    inter_input / inter_output : number of intermediate input / output sites.
     Defaults to 0 (original k-m-q layout).
     """
-    k, ik, m, iq, q = encoder_neurons, inter_k, latent, inter_q, decoder_neurons
+    k, ik, m, iq, q = input_sites, inter_input, latent, inter_output, output_sites
     l  = 1 + k + ik + m + iq + q
     H  = sp.csr_matrix(H_net, dtype=complex)
     Id = sp.eye(l, format='csr', dtype=complex)

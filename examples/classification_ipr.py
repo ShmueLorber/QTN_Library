@@ -22,20 +22,18 @@ from viz.training_curves import plot_training_curves
 SEED = 0
 
 # --- dataset -----------------------------------------------------------------
-# k kept small (the reference debug example used k=10; smaller keeps the
-# network light per "the method is heavy"). boundaries = (b_hi, b_lo), gap
-# between 1.5 and 3.5 out of a max possible IPR of k=5.
+# k kept small to keep the network light; a larger k works too.
+dataset_boundaries = (3.5, 1.5)   # (b_hi, b_lo) -- generate_ipr_dataset's own hi-first convention
 k = 5
-boundaries = (3.5, 1.5)
-inputs, targets, labels = generate_ipr_dataset(k=k, boundaries=boundaries, num_states=60, seed=SEED)
+inputs, targets, labels = generate_ipr_dataset(k=k, boundaries=dataset_boundaries, num_states=60, seed=SEED)
 inputs_train, targets_train, labels_train, inputs_val, targets_val, labels_val = train_val_split(
     inputs, targets, labels, val_fraction=0.25, seed=SEED,
 )
 
-# --- topology (encoder = k; latent kept small: 2-8) ---------------------------
-topo  = Topology(encoder_neurons=k, latent=4, decoder_neurons=2)
-model = ClassificationModel(topo, gamma_in=np.ones(k), gamma_out=np.ones(2), gamma_dep=0.03)
-H_vec_init = random_H_vec(topo.encoder_neurons, topo.latent, topo.decoder_neurons, scale=0.5, seed=SEED)
+# --- topology (input sites = k; latent kept small: 2-8) -----------------------
+topo  = Topology(input_sites=k, latent=4, output_sites=2)
+model = ClassificationModel(topo, gamma_in=np.ones(k), gamma_out=np.ones(2), gamma_dep=0.0)
+H_vec_init = random_H_vec(topo.input_sites, topo.latent, topo.output_sites, scale=0.5, seed=SEED)
 
 # --- train ---------------------------------------------------------------------
 H_trained, train_hist, checkpoints = adam_train(

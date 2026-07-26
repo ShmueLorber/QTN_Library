@@ -41,12 +41,12 @@ inputs_train, labels_train, _, inputs_val, labels_val, _ = train_val_split(
     inputs, labels, labels, val_fraction=0.25, seed=SEED,
 )
 
-# --- topology (encoder = k; latent kept small: 2-8) ---------------------------
+# --- topology (input sites = k; latent kept small: 2-8) -----------------------
 cost_boundaries = (0.6, 0.9)   # asymmetric thresholds on the model's own output populations
-topo  = Topology(encoder_neurons=k, latent=4, decoder_neurons=2)
-model = ClusteringModel(topo, gamma_in=np.ones(k), gamma_out=np.ones(2), gamma_dep=0.03,
+topo  = Topology(input_sites=k, latent=4, output_sites=2)
+model = ClusteringModel(topo, gamma_in=np.ones(k), gamma_out=np.ones(2), gamma_dep=0.0,
                          boundaries=cost_boundaries)
-H_vec_init = random_H_vec(topo.encoder_neurons, topo.latent, topo.decoder_neurons, scale=0.5, seed=SEED)
+H_vec_init = random_H_vec(topo.input_sites, topo.latent, topo.output_sites, scale=0.5, seed=SEED)
 
 # --- train ---------------------------------------------------------------------
 H_trained, train_hist, checkpoints = adam_train(

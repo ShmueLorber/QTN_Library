@@ -134,7 +134,7 @@ class TestSteadyStateRobust(unittest.TestCase):
     Rank-1 method must match the null-space reference for many (H, psi) pairs.
 
     5 independent random Hamiltonians (same k/m/q topology).
-    For each H, 5 independent normalised encoder input states psi.
+    For each H, 5 independent normalised input states psi.
     """
 
     k, m, q = 3, 2, 3

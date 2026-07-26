@@ -4,7 +4,7 @@ data.encodings — classical -> quantum state encodings for building datasets.
 amplitude_encode() is the basic protocol used across every dataset in this
 library: optionally select a subset of raw feature columns, then
 L2-normalize onto the unit sphere so the result can be fed directly as
-psi_in (amplitudes on the k encoder sites). models.classification and
+psi_in (amplitudes on the k input sites). models.classification and
 models.clustering's encode() both call this directly, and dataset loaders
 that start from raw, non-normalized tabular features (e.g.
 data.datasets.generate_iris_dataset) should too, rather than re-implementing

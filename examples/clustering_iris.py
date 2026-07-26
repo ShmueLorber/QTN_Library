@@ -9,7 +9,7 @@ feature_indices=(0, 2, 3) to keep the result 3-dimensional, matching
 Qlustering_matlab_files/extractIris.m's column selection (drops sepal
 width) and letting plot_overlap3d_dataset's 3D scatter be reused directly.
 Drop the feature_indices argument (or pass all 4 indices) to use every
-feature -- just bump encoder_neurons to match and skip the 3D scatter.
+feature -- just bump input_sites to match and skip the 3D scatter.
 
 Wiring only -- reuses ClusteringModel, adam_train, clustering_score_fn, and
 the existing dataset/training-curve/confusion-matrix plots as-is.
@@ -38,11 +38,11 @@ inputs_train, labels_train, _, inputs_val, labels_val, _ = train_val_split(
     inputs, labels, labels, val_fraction=0.25, seed=SEED,
 )
 
-# --- topology (encoder size = number of features kept above) -----------------
+# --- topology (input-site count = number of features kept above) ------------
 n_features = len(feature_indices)
-topo  = Topology(encoder_neurons=n_features, latent=4, decoder_neurons=q)
-model = ClusteringModel(topo, gamma_in=np.ones(n_features), gamma_out=np.ones(q), gamma_dep=0.03)
-H_vec_init = random_H_vec(topo.encoder_neurons, topo.latent, topo.decoder_neurons, scale=0.5, seed=SEED)
+topo  = Topology(input_sites=n_features, latent=4, output_sites=q)
+model = ClusteringModel(topo, gamma_in=np.ones(n_features), gamma_out=np.ones(q), gamma_dep=0.0)
+H_vec_init = random_H_vec(topo.input_sites, topo.latent, topo.output_sites, scale=0.5, seed=SEED)
 
 # --- train ---------------------------------------------------------------------
 H_trained, train_hist, checkpoints = adam_train(

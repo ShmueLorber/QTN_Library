@@ -35,10 +35,10 @@ inputs_train, targets_train, labels_train, inputs_val, targets_val, labels_val =
     inputs, targets, labels, val_fraction=0.25, seed=SEED,
 )
 
-# --- topology (encoder fixed at 3 by the generator; latent kept small: 2-8) --
-topo  = Topology(encoder_neurons=3, latent=4, decoder_neurons=q)
-model = ClassificationModel(topo, gamma_in=np.ones(3), gamma_out=np.ones(q), gamma_dep=0.03)
-H_vec_init = random_H_vec(topo.encoder_neurons, topo.latent, topo.decoder_neurons, scale=0.5, seed=SEED)
+# --- topology (input sites fixed at 3 by the generator; latent kept small: 2-8) --
+topo  = Topology(input_sites=3, latent=4, output_sites=q)
+model = ClassificationModel(topo, gamma_in=np.ones(3), gamma_out=np.ones(q), gamma_dep=0.0)
+H_vec_init = random_H_vec(topo.input_sites, topo.latent, topo.output_sites, scale=0.5, seed=SEED)
 
 # --- train -------------------------------------------------------------------
 H_trained, train_hist, checkpoints = adam_train(
