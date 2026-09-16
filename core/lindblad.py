@@ -6,6 +6,8 @@ dissipator() is the shared vectorised-Lindblad kernel used by build_L_plain
 and friends.
 """
 
+from functools import lru_cache
+
 import numpy as np
 import scipy.sparse as sp
 
@@ -72,6 +74,27 @@ def build_network_dephasing(l: int, gamma_dep: float) -> sp.csr_matrix:
     return Ldep.tocsr()
 
 
+@lru_cache(maxsize=128)
+def _build_constant_part(
+    l: int, k: int, ik: int, m: int, iq: int, q: int,
+    gamma_in: tuple, gamma_out: tuple, gamma_dep: float,
+) -> sp.csr_matrix:
+    """
+    Lin2 + Ldep + L_sink -- the part of L_plain that depends only on
+    (topology, gamma_in, gamma_out, gamma_dep), never on H_net. These never
+    change across the candidate H_vecs a single training/search run explores,
+    so memoizing this (keyed on the hashable tuple form of gamma_in/gamma_out)
+    turns 15 wasted sparse dissipator/kron rebuilds per build_L_plain call
+    into a cache hit after the first. Safe to share the cached object across
+    calls: callers only ever read it (`Lham + const_part`), never mutate it.
+    """
+    gamma_in_arr, gamma_out_arr = np.array(gamma_in), np.array(gamma_out)
+    Lin2   = build_input_dissipators(l, k, gamma_in_arr)
+    Ldep   = build_network_dephasing(l, gamma_dep)
+    L_sink = build_output_dissipators(l, k, ik, m, iq, q, gamma_out_arr)
+    return (Lin2 + Ldep + L_sink).tocsr()
+
+
 def build_L_plain(
     input_sites:  int,
     latent:       int,
@@ -93,8 +116,11 @@ def build_L_plain(
     l  = 1 + k + ik + m + iq + q
     H  = sp.csr_matrix(H_net, dtype=complex)
     Id = sp.eye(l, format='csr', dtype=complex)
-    Lham   = -1j * (sp.kron(Id, H, format='csr') - sp.kron(H.T, Id, format='csr'))
-    Lin2   = build_input_dissipators(l, k, gamma_in)
-    Ldep   = build_network_dephasing(l, gamma_dep)
-    L_sink = build_output_dissipators(l, k, ik, m, iq, q, gamma_out)
-    return (Lham + Lin2 + Ldep + L_sink).tocsr()
+    Lham = -1j * (sp.kron(Id, H, format='csr') - sp.kron(H.T, Id, format='csr'))
+    const_part = _build_constant_part(
+        l, k, ik, m, iq, q,
+        tuple(np.asarray(gamma_in, dtype=float).tolist()),
+        tuple(np.asarray(gamma_out, dtype=float).tolist()),
+        float(gamma_dep),
+    )
+    return (Lham + const_part).tocsr()
