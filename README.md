@@ -29,9 +29,23 @@ Both tasks reuse the exact same physics (`core/`) and training loop
   labels are only used for reporting (Rand-Index / adjusted Rand-Index / purity
   in `training/metrics.py`), never inside the cost function.
 
+**Adam vs. the hill-climbing search, for clustering:** the diversity penalty
+above only *reduces* collapse empirically — it doesn't prevent it structurally,
+and `adam_train` can still leave an output site completely empty (two true
+clusters merged into one predicted cluster). `training/qlustering_search.py`'s
+zeroth-order hill-climb avoids this by construction: it rejects any candidate
+move that would leave an output-site cluster empty. Repeated runs of it,
+combined via `training/consensus.py`, reproduced the reference paper's
+position-task Rand-Index/adjusted Rand-Index numbers essentially exactly,
+where `adam_train` alone fell noticeably short due to collapse. **For
+clustering, prefer `qlustering_search_train` (with consensus over several
+runs) over `adam_train`** — Adam remains the default/simpler path for
+classification, where there's no self-referential objective to collapse.
+
 For clustering, `training/consensus.py` also supports running many independent
 trainings and combining them via UPGMA hierarchical clustering of their
-co-association matrix — generally more robust than any single run.
+co-association matrix — generally more robust than any single run, and the
+recommended way to run whichever trainer you pick.
 
 ## The model contract
 
@@ -93,8 +107,10 @@ training/                  generic optimizer + adjoint gradient, no task-specifi
   metrics.py                    classification metrics (accuracy/precision/recall) and
                                  clustering metrics (Rand-Index, adjusted Rand-Index, purity)
   consensus.py                   consensus clustering: co-association matrix + UPGMA
-  qlustering_search.py           experimental zeroth-order search optimizer (MATLAB-faithful
-                                  alternative to Adam for clustering)
+  qlustering_search.py           zeroth-order search optimizer (MATLAB-faithful); usually
+                                  preferred over adam_train for clustering, since it rejects
+                                  any move that empties a cluster instead of just discouraging
+                                  it -- see "Adam vs. the hill-climbing search" above
 
 data/                       dataset construction / classical -> quantum encoding
   encodings.py                  amplitude_encode (L2-normalize onto the unit sphere)
