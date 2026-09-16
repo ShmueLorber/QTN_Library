@@ -21,7 +21,7 @@ Both tasks reuse the exact same physics (`core/`) and training loop
   ordinary supervised learning.
 - **Clustering** (`models/clustering.py`): unsupervised — `cost()` never looks at
   the ground-truth label. Instead it builds a pseudo-target from the model's own
-  current readout (hard argmax, or a boundaries-based soft rule for exactly 2
+  current readout (hard argmax, or a margins-based soft rule for exactly 2
   clusters) and trains toward that. Because a purely self-referential objective
   can collapse every sample onto one cluster, the default cost includes a
   diversity penalty that biases pseudo-target selection away from whatever

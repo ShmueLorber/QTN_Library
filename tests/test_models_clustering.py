@@ -22,16 +22,16 @@ class TestEncode(unittest.TestCase):
             self.assertAlmostEqual(np.linalg.norm(psi), 1.0, places=12)
 
 
-class TestBoundariesValidation(unittest.TestCase):
-    def test_boundaries_requires_two_output_sites(self):
+class TestMarginsValidation(unittest.TestCase):
+    def test_margins_requires_two_output_sites(self):
         topo = Topology(input_sites=2, latent=2, output_sites=3)
         with self.assertRaises(ValueError):
             ClusteringModel(
                 topo, gamma_in=np.ones(2), gamma_out=np.ones(3), gamma_dep=0.03,
-                boundaries=(0.3, 0.7),
+                margins=(0.45, 0.55),
             )
 
-    def test_boundaries_none_allows_any_output_size(self):
+    def test_margins_none_allows_any_output_size(self):
         for q in (2, 3, 5):
             topo = Topology(input_sites=2, latent=2, output_sites=q)
             ClusteringModel(topo, gamma_in=np.ones(2), gamma_out=np.ones(q), gamma_dep=0.03)
@@ -39,7 +39,7 @@ class TestBoundariesValidation(unittest.TestCase):
 
 class TestCostAnalyticGeneral(unittest.TestCase):
     """
-    General (hard-argmax) cost -- boundaries=None, diversity_penalty=0.0.
+    General (hard-argmax) cost -- margins=None, diversity_penalty=0.0.
 
     diversity_penalty=0.0 recovers QlusteringCost.m's exact math (plain
     argmax(p), no state); these tests check that pure formula in isolation.
@@ -90,26 +90,32 @@ class TestCostAnalyticGeneral(unittest.TestCase):
         np.testing.assert_array_equal(grad, np.zeros_like(rho))
 
 
-class TestCostAnalyticIPR(unittest.TestCase):
+class TestCostAnalyticMargins(unittest.TestCase):
     """
-    IPR-style (soft-threshold) cost -- boundaries=(lo, hi), output_sites=2.
+    Margin-based (soft-threshold) cost -- margins=(lo, hi), output_sites=2.
+    Port of Q-means/QmeansCost3.m's Cost Function section (confirmed against
+    the reference paper's saved MATLAB workspaces, which all reference
+    QmeansCost3 by name): p[0] > hi -> confidently node 0 -> [1,0]; p[1] > hi
+    -> confidently node 1 -> [0,1]; otherwise (both p[0], p[1] <= hi, the
+    ambiguous band around 0.5) -> [0.5, 0.5].
 
-    Since normalized output populations always satisfy p[0] + p[1] == 1 (see
-    core.observables.site_population: total = sum(pop) within the slice),
-    SYMMETRIC boundaries (lo + hi == 1, e.g. (0.3, 0.7)) make in1 and in2
-    always equal -- the "confidently node A" branches can never fire, and
-    every sample silently collapses to the same [0.5, 0.5] ambiguous target.
-    Boundaries must be asymmetric (lo + hi != 1) for the confident branches to
-    be reachable at all -- (0.6, 0.9) here: p[0] in [0.6,0.9] -> confident
-    node 0, p[0] in [0.1,0.4] (i.e. p[1] in [0.6,0.9]) -> confident node 1,
-    otherwise ambiguous.
+    margins=(0.45, 0.55) is QmeansCost3.m's own hardcoded default, and lo+hi
+    == 1 is the NORMAL case, not degenerate: since p[0]+p[1] == 1 always (see
+    core.observables.site_population), p[0] > hi and p[1] > hi can never both
+    hold whenever hi >= 0.5, so the confident branches remain reachable. An
+    earlier version of this port instead fired "confident" when p[j] fell
+    INSIDE [lo, hi] -- the reverse of QmeansCost3.m -- which made any
+    lo+hi==1 window (i.e. any window centered on 0.5, the only choice that
+    makes sense for a 2-output split) always ambiguous. That was a porting
+    bug; test_lo_plus_hi_equal_one_is_not_degenerate below guards against it
+    recurring.
     """
 
     def setUp(self):
         self.topo = Topology(input_sites=2, latent=3, output_sites=2)
         self.model = ClusteringModel(
             self.topo, gamma_in=np.ones(2), gamma_out=np.ones(2), gamma_dep=0.03,
-            boundaries=(0.6, 0.9),
+            margins=(0.45, 0.55),
         )
         self.l = self.topo.l
         self.d_start = self.topo.n - self.topo.output_sites + 1
@@ -120,40 +126,45 @@ class TestCostAnalyticIPR(unittest.TestCase):
             rho[self.d_start + j, self.d_start + j] = v
         return rho
 
-    def test_symmetric_boundaries_are_always_ambiguous(self):
-        """Regression guard for the p[0]+p[1]==1 degeneracy documented above."""
+    def test_lo_plus_hi_equal_one_is_not_degenerate(self):
+        """Regression guard: lo+hi==1 must NOT make every sample ambiguous."""
         model = ClusteringModel(
             self.topo, gamma_in=np.ones(2), gamma_out=np.ones(2), gamma_dep=0.03,
-            boundaries=(0.3, 0.7),
+            margins=(0.3, 0.7),
         )
-        for p0 in (0.1, 0.3, 0.5, 0.65, 0.9):
+        cases = [
+            (0.1, [0.0, 1.0]),   # p[1]=0.9 > hi=0.7 -> confidently node 1
+            (0.9, [1.0, 0.0]),   # p[0]=0.9 > hi=0.7 -> confidently node 0
+            (0.5, [0.5, 0.5]),   # inside the ambiguous band
+        ]
+        for p0, expected_target in cases:
             rho = self._rho_with_output_pop([p0, 1.0 - p0])
             value, _ = model.cost(rho, None)
-            expected = (p0 - 0.5) ** 2 + (1.0 - p0 - 0.5) ** 2
-            self.assertAlmostEqual(value, expected, places=12)
+            expected = (p0 - expected_target[0]) ** 2 + ((1.0 - p0) - expected_target[1]) ** 2
+            self.assertAlmostEqual(value, expected, places=12, msg=f"p0={p0}")
 
     def test_confidently_node0(self):
-        rho = self._rho_with_output_pop([0.7, 0.3])   # p[0]=0.7 in [0.6,0.9]; p[1]=0.3 not
+        rho = self._rho_with_output_pop([0.8, 0.2])   # p[0]=0.8 > hi=0.55
         value, _ = self.model.cost(rho, None)
-        expected = (0.7 - 1.0) ** 2 + (0.3 - 0.0) ** 2
+        expected = (0.8 - 1.0) ** 2 + (0.2 - 0.0) ** 2
         self.assertAlmostEqual(value, expected, places=12)
 
     def test_confidently_node1(self):
-        rho = self._rho_with_output_pop([0.3, 0.7])   # p[1]=0.7 in [0.6,0.9]; p[0]=0.3 not
+        rho = self._rho_with_output_pop([0.2, 0.8])   # p[1]=0.8 > hi=0.55
         value, _ = self.model.cost(rho, None)
-        expected = (0.3 - 0.0) ** 2 + (0.7 - 1.0) ** 2
+        expected = (0.2 - 0.0) ** 2 + (0.8 - 1.0) ** 2
         self.assertAlmostEqual(value, expected, places=12)
 
     def test_ambiguous_in_middle_band(self):
-        rho = self._rho_with_output_pop([0.5, 0.5])   # neither in [0.6,0.9]
+        rho = self._rho_with_output_pop([0.5, 0.5])   # neither exceeds hi=0.55
         value, _ = self.model.cost(rho, None)
         expected = (0.5 - 0.5) ** 2 + (0.5 - 0.5) ** 2
         self.assertAlmostEqual(value, expected, places=12)
 
-    def test_ambiguous_beyond_upper_edge(self):
-        rho = self._rho_with_output_pop([0.95, 0.05])   # p[0]=0.95 > hi=0.9 -- not in-range either
+    def test_confident_just_above_upper_margin(self):
+        rho = self._rho_with_output_pop([0.56, 0.44])   # p[0]=0.56 > hi=0.55 -- confident
         value, _ = self.model.cost(rho, None)
-        expected = (0.95 - 0.5) ** 2 + (0.05 - 0.5) ** 2
+        expected = (0.56 - 1.0) ** 2 + (0.44 - 0.0) ** 2
         self.assertAlmostEqual(value, expected, places=12)
 
 
@@ -252,10 +263,10 @@ class TestGradientAgainstFiniteDifference(unittest.TestCase):
         )
         self._check_gradient(model, topo)
 
-    def test_gradient_matches_finite_difference_ipr_cost(self):
+    def test_gradient_matches_finite_difference_margins_cost(self):
         topo = Topology(input_sites=2, latent=3, output_sites=2)
         model = ClusteringModel(
-            topo, gamma_in=np.ones(2), gamma_out=np.ones(2), gamma_dep=0.03, boundaries=(0.6, 0.9),
+            topo, gamma_in=np.ones(2), gamma_out=np.ones(2), gamma_dep=0.03, margins=(0.45, 0.55),
         )
         self._check_gradient(model, topo)
 
@@ -273,10 +284,10 @@ class TestTrainingReducesCost(unittest.TestCase):
         )
         self.assertLess(train_hist[-1], train_hist[0])
 
-    def test_cost_decreases_ipr(self):
+    def test_cost_decreases_margins(self):
         topo = Topology(input_sites=2, latent=3, output_sites=2)
         model = ClusteringModel(
-            topo, gamma_in=np.ones(2), gamma_out=np.ones(2), gamma_dep=0.03, boundaries=(0.6, 0.9),
+            topo, gamma_in=np.ones(2), gamma_out=np.ones(2), gamma_dep=0.03, margins=(0.45, 0.55),
         )
         inputs  = [np.array([1.0, 0.0]), np.array([0.0, 1.0])]
         targets = [None, None]
@@ -292,7 +303,7 @@ class TestClusteringScoreFn(unittest.TestCase):
     def test_scores_are_permutation_invariant_and_bounded(self):
         topo = Topology(input_sites=2, latent=3, output_sites=2)
         model = ClusteringModel(
-            topo, gamma_in=np.ones(2), gamma_out=np.ones(2), gamma_dep=0.03, boundaries=(0.6, 0.9),
+            topo, gamma_in=np.ones(2), gamma_out=np.ones(2), gamma_dep=0.03, margins=(0.45, 0.55),
         )
         inputs = [np.array([1.0, 0.0]), np.array([0.0, 1.0]), np.array([1.0, 1.0]), np.array([-1.0, 1.0])]
         labels = np.array([0, 1, 0, 1])

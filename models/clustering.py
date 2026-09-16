@@ -9,16 +9,19 @@ model's own current output-population readout instead of from an external label.
   one-hot at argmax(p) -- whichever output site currently holds the most
   population. Rewards confident (near-one-hot) assignments with no ground truth
   involved.
-- IPR-style cost (Qlustering_matlab_files/IPR_QlusteringCost.m), only valid for
-  output_sites == 2: pseudo-target is a soft 3-valued label from thresholding
-  the two output populations p[0]/p[1] against a boundaries=(lo, hi) window --
-  confidently site 0 -> [1,0], confidently site 1 -> [0,1], otherwise
-  ambiguous -> [0.5, 0.5]. Selected by passing `boundaries` to __init__, mirroring
-  Qlustering_matlab_files/Qlustering (1).m's branch on whether boundaries is set.
-  NOTE: since normalized populations always satisfy p[0]+p[1]==1, boundaries
-  must be asymmetric (lo+hi != 1) for the confident branches to ever fire --
-  symmetric boundaries (e.g. (0.3, 0.7)) make in1/in2 always equal and every
-  sample silently gets the constant [0.5, 0.5] target.
+- Margin-based cost (Q-means/QmeansCost3.m -- the actual function used for the
+  reference paper's localization/IPR benchmark; confirmed against that paper's
+  saved MATLAB workspaces, which all reference QmeansCost3 by name), only valid
+  for output_sites == 2: pseudo-target is a soft 3-valued label from
+  thresholding the two output populations p[0]/p[1] against a margins=(lo, hi)
+  window -- p[0] > hi -> confidently site 0 -> [1,0]; p[1] > hi -> confidently
+  site 1 -> [0,1]; otherwise (both within [lo, hi], the ambiguous band around
+  0.5) -> [0.5, 0.5]. Selected by passing `margins` to __init__. QmeansCost3.m's
+  own default is margins=(0.45, 0.55) -- lo+hi == 1 is the NORMAL, intended
+  case here (an earlier version of this port compared p[0]/p[1] against the
+  window with the branches inverted, which made lo+hi==1 degenerate instead;
+  that was a porting bug, now fixed and covered by
+  tests/test_models_clustering.py's regression tests).
 
 Both the general and IPR-style costs are self-referential (each sample's
 pseudo-target depends only on that sample's own populations), which lets
@@ -44,8 +47,8 @@ function of training history rather than a pure function of rho. Because of
 that statefulness, cost() is not amenable to finite-difference gradient
 checks with diversity_penalty > 0 (the running EMA drifts between the +eps
 and -eps probes) -- use diversity_penalty=0.0 to validate the analytic
-gradient, and diversity_penalty=0.0 in the IPR branch always (the penalty
-only ever applies when boundaries is None).
+gradient, and diversity_penalty=0.0 in the margin-based branch always (the
+penalty only ever applies when margins is None).
 
 Ground-truth labels are never used inside either cost -- callers still pass
 integer labels through adam_train's `targets` argument (see clustering_score_fn
@@ -66,18 +69,18 @@ from training.metrics import rand_index, adjusted_rand_index, cluster_purity
 class ClusteringModel(QTNModel):
     def __init__(
         self, topo: Topology, gamma_in: np.ndarray, gamma_out: np.ndarray, gamma_dep: float,
-        boundaries: tuple = None, diversity_penalty: float = 2.0, diversity_decay: float = 0.98,
+        margins: tuple = None, diversity_penalty: float = 2.0, diversity_decay: float = 0.98,
     ):
-        if boundaries is not None and topo.output_sites != 2:
+        if margins is not None and topo.output_sites != 2:
             raise ValueError(
-                "boundaries (IPR-style clustering cost) requires exactly 2 output sites, "
+                "margins (QmeansCost3.m-style clustering cost) requires exactly 2 output sites, "
                 f"got output_sites={topo.output_sites}"
             )
         self._topo             = topo
         self.gamma_in           = gamma_in
         self.gamma_out          = gamma_out
         self.gamma_dep          = gamma_dep
-        self.boundaries         = boundaries
+        self.margins            = margins
         self.diversity_penalty  = diversity_penalty
         self.diversity_decay    = diversity_decay
         self._occupancy_ema     = np.full(topo.output_sites, 1.0 / topo.output_sites)
@@ -102,7 +105,7 @@ class ClusteringModel(QTNModel):
             return 1.0, np.zeros_like(rho)
         p = pop / total
 
-        if self.boundaries is None:
+        if self.margins is None:
             biased = p - self.diversity_penalty * self._occupancy_ema
             chosen = int(np.argmax(biased))
             pseudo_target = np.zeros_like(p)
@@ -116,12 +119,16 @@ class ClusteringModel(QTNModel):
                     + (1 - self.diversity_decay) * onehot_chosen
                 )
         else:
-            lo, hi = min(self.boundaries), max(self.boundaries)
-            in1 = lo <= p[0] <= hi
-            in2 = lo <= p[1] <= hi
-            if in1 and not in2:
+            # Port of QmeansCost3.m's Cost Function section: confident when a
+            # population clears the upper margin, ambiguous ([0.5, 0.5]) in
+            # the band around 0.5 between lo and hi. lo+hi == 1 (e.g. the
+            # reference's own (0.45, 0.55)) is the normal case, not a
+            # degenerate one -- p[0] > hi and p[1] > hi are mutually
+            # exclusive whenever hi >= 0.5, since p[0] + p[1] == 1.
+            hi = max(self.margins)
+            if p[0] > hi:
                 pseudo_target = np.array([1.0, 0.0])
-            elif in2 and not in1:
+            elif p[1] > hi:
                 pseudo_target = np.array([0.0, 1.0])
             else:
                 pseudo_target = np.array([0.5, 0.5])

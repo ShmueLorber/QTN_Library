@@ -1,18 +1,20 @@
 """
 Clustering on the IPR (localization) dataset (port of IPRgenerator.m), using
-the IPR-specific clustering cost (port of IPR_QlusteringCost.m).
+the margin-based clustering cost (port of Q-means/QmeansCost3.m -- the
+function actually used for the reference paper's localization benchmark,
+confirmed against that paper's saved MATLAB workspaces).
 
-Two distinct "boundaries" appear here and must not be confused:
+Two distinct thresholds appear here and must not be confused:
   - dataset_boundaries=(b_hi, b_lo): IPRgenerator.m's thresholds on the INPUT
     wavefunction's IPR value, used only to build the labeled dataset (ground
     truth, used here purely for reporting).
-  - cost_boundaries=(lo, hi): IPR_QlusteringCost.m's thresholds on the
-    network's OWN OUTPUT populations p[0]/p[1] (both in [0, 1]), used inside
-    ClusteringModel.cost() itself to derive the soft pseudo-target. Since
-    p[0]+p[1] always equals 1, this window MUST be asymmetric (lo+hi != 1) --
-    a symmetric window like (0.3, 0.7) makes p[0] and p[1] always land in (or
-    out of) range together, so every sample silently gets the same constant
-    [0.5, 0.5] target and no real clustering signal ever reaches the cost.
+  - cost_margins=(lo, hi): QmeansCost3.m's thresholds on the network's OWN
+    OUTPUT populations p[0]/p[1] (both in [0, 1]), used inside
+    ClusteringModel.cost() itself to derive the soft pseudo-target: p[0] > hi
+    -> confidently node 0, p[1] > hi -> confidently node 1, otherwise
+    ambiguous -> [0.5, 0.5]. QmeansCost3.m's own default, (0.45, 0.55), is
+    used below -- lo+hi==1 is the normal case here (unlike an in-range-style
+    threshold, "outside the margin" is what triggers confidence).
 
 Wiring only -- reuses ClusteringModel, adam_train, clustering_score_fn, and
 the existing dataset/training-curve/confusion-matrix plots as-is.
@@ -42,10 +44,10 @@ inputs_train, labels_train, _, inputs_val, labels_val, _ = train_val_split(
 )
 
 # --- topology (input sites = k; latent kept small: 2-8) -----------------------
-cost_boundaries = (0.6, 0.9)   # asymmetric thresholds on the model's own output populations
+cost_margins = (0.45, 0.55)   # QmeansCost3.m's own default margins on the model's own output populations
 topo  = Topology(input_sites=k, latent=4, output_sites=2)
 model = ClusteringModel(topo, gamma_in=np.ones(k), gamma_out=np.ones(2), gamma_dep=0.0,
-                         boundaries=cost_boundaries)
+                         margins=cost_margins)
 H_vec_init = random_H_vec(topo.input_sites, topo.latent, topo.output_sites, scale=0.5, seed=SEED)
 
 # --- train ---------------------------------------------------------------------
