@@ -7,6 +7,7 @@ name = "qtn-library"
 version = "0.1.0"
 description = "Layered-site-chain Hamiltonian / Lindblad steady-state engine, reused across autoencoder, classification, and clustering tasks."
 requires-python = ">=3.10"
+license = {text = "MIT"}
 dependencies = [
     "numpy",
     "scipy",
